@@ -5,7 +5,7 @@ import polars as pl
 from agno.agent import Agent
 from agno.models.google import Gemini
 
-from config_env import GEMINI_API_KEY, GEMINI_MODEL_ID, SILVER_DATASET_COLUMNS
+from shared.config import GEMINI_API_KEY, GEMINI_MODEL_ID, SILVER_DATASET_COLUMNS
 from schema import (
     OutputSchema,
     ProposalSchema,

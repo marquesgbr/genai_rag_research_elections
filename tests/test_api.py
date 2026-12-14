@@ -11,7 +11,7 @@ import sys
 from agno.agent import Agent
 from agno.models.google import Gemini
 
-from config_env import GEMINI_API_KEY, GEMINI_MODEL_ID
+from shared.config import GEMINI_API_KEY, GEMINI_MODEL_ID
 
 
 DEFAULT_PROMPT = "Responda em uma frase: o Gemini está funcionando?"

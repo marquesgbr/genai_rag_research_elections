@@ -1,4 +1,4 @@
-psycopg
+psycopg[binary]
 sentence-transformers
 python-dotenv
 agno

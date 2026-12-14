@@ -4,8 +4,8 @@ from typing import Any, Optional
 import polars as pl
 from pydantic import BaseModel, Field
 
-from config_env import SILVER_DATASET_COLUMNS
-
+from shared.config import SILVER_DATASET_COLUMNS
+from shared.silver import load_silver_dataset, json_to_parquet
 
 class ProposalSchema(BaseModel):
     is_proposal: str = Field(
@@ -52,39 +52,7 @@ class OutputSchema(BaseModel):
     quantitative_target: Optional[str] = None
     deadline: Optional[str] = None
 
-def _read_dataset(path: Path) -> pl.DataFrame:
-    if not path.exists():
-        raise FileNotFoundError(f"Dataset não encontrado: {path}")
 
-    suffix = path.suffix.lower()
-    if suffix == ".json":
-        return pl.read_json(path)
-    if suffix == ".parquet":
-        return pl.read_parquet(path)
-    raise ValueError("Formato não suportado. Use um arquivo .json ou .parquet.")
-
-def load_silver_dataset(dataset_path: str | Path) -> pl.DataFrame:
-    """Carrega JSON ou Parquet e retorna apenas as colunas do contrato Silver."""
-    df = _read_dataset(Path(dataset_path))
-    missing_columns = [
-        column for column in SILVER_DATASET_COLUMNS if column not in df.columns
-    ]
-    if missing_columns:
-        raise ValueError(
-            "Dataset sem colunas Silver obrigatórias: "
-            + ", ".join(missing_columns)
-        )
-
-    return df.select(SILVER_DATASET_COLUMNS)
-
-
-def json_to_parquet(json_path: str | Path, parquet_path: str | Path) -> Path:
-    """Materializa um dataset JSON validado no formato Silver Parquet."""
-    df = load_silver_dataset(json_path)
-    output_path = Path(parquet_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    df.write_parquet(output_path)
-    return output_path
 
 
 def build_output_row(

@@ -46,7 +46,7 @@ O PostgreSQL não precisa ser instalado diretamente na máquina. O serviço usad
 
 As dependências estão em [requirements.txt](requirements.txt):
 
-- `psycopg`: conexão com PostgreSQL;
+- `psycopg[binary]`: conexão com PostgreSQL, incluindo o backend binário necessário no Windows;
 - `sentence-transformers`: geração de embeddings para o pipeline vetorial;
 - `python-dotenv`: carregamento das variáveis do arquivo `.env`;
 - `agno`: orquestração do agente usado na extração estruturada;
