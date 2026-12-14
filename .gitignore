@@ -1,8 +1,14 @@
 
 
+
+# Unwanted outputs
 data/outputs/predictions/
 data/outputs/retrieval/
 data/outputs/extraction/
+
+
+# Local files
+docs/local/
 
 # language models downloaded physically to local enviroment
 models/
