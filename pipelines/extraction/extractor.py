@@ -9,7 +9,6 @@ from typing import Any, Literal
 
 import polars as pl
 from agno.agent import Agent
-from agno.models.google import Gemini
 from pydantic import ValidationError
 
 from pipelines.extraction.prompts import DEFAULT_PROMPT_VERSION, get_prompt
@@ -31,7 +30,8 @@ from shared.artifacts import (
     utc_now_iso,
     write_json,
 )
-from shared.config import GEMINI_API_KEY, GEMINI_MODEL_ID
+from shared.config import GEMINI_API_KEY, GEMINI_MODEL_ID, LLM_PROVIDER
+from shared.llm import build_llm_model
 from shared.silver import load_silver_dataset
 
 TRANSIENT_ERROR_MARKERS = (
@@ -79,6 +79,7 @@ def _is_transient_error(error: Exception) -> bool:
 def build_extraction_agent(
     prompt_version: str = DEFAULT_PROMPT_VERSION,
     model_id: str | None = None,
+    provider: str | str = LLM_PROVIDER,
 ) -> Agent:
     if not GEMINI_API_KEY:
         raise ValueError("GEMINI_API_KEY não foi definida no ambiente.")
@@ -89,7 +90,7 @@ def build_extraction_agent(
 
     prompt = get_prompt(prompt_version)
     return Agent(
-        model=Gemini(id=resolved_model_id, api_key=GEMINI_API_KEY),
+        model=build_llm_model(provider=provider, model_id=resolved_model_id),
         output_schema=ProposalSchema,
         structured_outputs=True,
         description=prompt.description,
