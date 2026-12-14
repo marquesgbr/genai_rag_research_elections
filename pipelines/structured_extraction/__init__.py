@@ -1,1 +1,0 @@
-"""Structured proposal extraction pipeline."""
