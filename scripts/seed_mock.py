@@ -53,7 +53,9 @@ for i, texto in enumerate(textos, start=1):
     dataset.append(chunk)
 
 # Export to toydataset.json
-with open("data/toydataset.json", "w", encoding="utf-8") as f:
-    json.dump(dataset, f, ensure_ascii=False, indent=4)
+from pathlib import Path
 
-print("Sample dataset 'toydataset.json' generated successfully.")
+output_path = Path("data/mocks/toydataset.json")
+output_path.parent.mkdir(parents=True, exist_ok=True)
+with output_path.open("w", encoding="utf-8") as f:
+    json.dump(dataset, f, ensure_ascii=False, indent=4)
