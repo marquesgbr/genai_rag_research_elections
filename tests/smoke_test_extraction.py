@@ -3,8 +3,8 @@
 import argparse
 from pathlib import Path
 
-from agent_structured_extraction import build_extraction_agent, extract_proposal
-from schema import json_to_parquet, load_silver_dataset
+from pipelines.extraction.extractor import build_extraction_agent, extract_proposal
+from shared.silver import json_to_parquet, load_silver_dataset
 
 
 def parse_args() -> argparse.Namespace:
@@ -14,13 +14,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--input",
         type=Path,
-        default=Path("data/silver.parquet"),
+        default=Path("data/mocks/silver_dataset.parquet"),
         help="Parquet Silver de entrada.",
     )
     parser.add_argument(
         "--source-json",
         type=Path,
-        default=Path("data/toydataset.json"),
+        default=Path("data/mocks/toydataset.json"),
         help="JSON usado para criar o Parquet caso ele não exista.",
     )
     parser.add_argument(
@@ -34,7 +34,6 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-
     if args.row < 0:
         print("Erro: --row deve ser maior ou igual a zero.")
         return 1
@@ -62,7 +61,6 @@ def main() -> int:
 
         agent = build_extraction_agent()
         proposal = extract_proposal(agent, str(chunk["text"]))
-
     except Exception as error:
         print(f"Erro no smoke test: {error}")
         return 1
