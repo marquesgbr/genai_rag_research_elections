@@ -37,7 +37,7 @@ def instantiate_model(
 
 
 def ingest_dataset(
-    file_path: str | Path = "data/silver_dataset.parquet",
+    file_path: str | Path = "data/mocks/silver_dataset.parquet",
     model: SentenceTransformer | None = None,
     batch_size: int = 256,
     encode_batch_size: int = 64,
