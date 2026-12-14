@@ -1,6 +1,8 @@
 
 
-data/outputs/
+data/outputs/predictions/
+data/outputs/retrieval/
+data/outputs/extraction/
 
 # language models downloaded physically to local enviroment
 models/
