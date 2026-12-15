@@ -5,6 +5,7 @@
 data/outputs/predictions/
 data/outputs/retrieval/
 data/outputs/extraction/
+data/outputs/rag/
 
 
 # Local files
