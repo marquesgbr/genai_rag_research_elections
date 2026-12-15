@@ -1,20 +1,15 @@
 import argparse
 import json
-from datetime import datetime, timezone
 from pathlib import Path
-from uuid import uuid4
 
 from pipelines.retrieval.db import get_connection, init_db_table
 from pipelines.retrieval.ingest import ingest_dataset, instantiate_model
+from pipelines.retrieval.pool import generate_retrieval_pool
 from pipelines.retrieval.search import run_retrieval, show_results
+from shared.artifacts import generate_run_id
 from shared.config import EMBEDDING_MODEL_LOCAL_PATH
 
 DEFAULT_QUERY = "melhorar o atendimento médico remoto"
-
-
-def _default_run_id(strategy: str) -> str:
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    return f"ret_{strategy}_{ts}_{uuid4().hex[:6]}"
 
 
 def _load_queries(
@@ -24,7 +19,9 @@ def _load_queries(
         return [{"query_id": query_id, "query": query_text}]
 
     if not queries_file.exists():
-        raise FileNotFoundError(f"Arquivo de queries não encontrado: {queries_file}")
+        raise FileNotFoundError(
+            f"Arquivo de queries não encontrado: {queries_file}"
+        )
 
     suffix = queries_file.suffix.lower()
     if suffix == ".jsonl":
@@ -50,7 +47,10 @@ def _load_queries(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Inicializa, ingere (Silver V1) e executa retrieval (vector/keyword)."
+        description=(
+            "Inicializa, ingere (Silver V1), executa retrieval (vector/keyword) "
+            "e gera pool para EV-1."
+        )
     )
     parser.add_argument(
         "--input",
@@ -61,7 +61,7 @@ def parse_args() -> argparse.Namespace:
         "--strategy",
         choices=["vector", "keyword"],
         default="vector",
-        help="Estratégia de retrieval.",
+        help="Estratégia de retrieval (ignorada quando --export-pool-dir é usado).",
     )
     parser.add_argument("--query-id", default="q001")
     parser.add_argument(
@@ -89,6 +89,21 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Caminho JSONL para gravar outputs no contrato de EV-2 (seção 7.6).",
     )
+    parser.add_argument(
+        "--export-pool-dir",
+        type=Path,
+        default=None,
+        help=(
+            "Se informado, executa Vector + Keyword sobre as queries e exporta "
+            "o pool deduplicado para EV-1 + os dois JSONLs de E3.1 neste diretório."
+        ),
+    )
+    parser.add_argument(
+        "--pool-seed",
+        type=int,
+        default=42,
+        help="Seed para embaralhamento determinístico dos chunks na planilha de EV-1.",
+    )
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--skip-setup", action="store_true")
     parser.add_argument(
@@ -106,13 +121,18 @@ def main() -> int:
         print("Erro: --top-k deve ser maior que zero.")
         return 1
 
-    run_id = args.run_id or _default_run_id(args.strategy)
+    pool_mode = args.export_pool_dir is not None
+    run_id = args.run_id or generate_run_id(
+        "pool" if pool_mode else f"ret_{args.strategy}"
+    )
 
     try:
         if not args.skip_setup:
             init_db_table(reset=args.reset_db)
 
-        needs_model = (not args.skip_ingest) or (args.strategy == "vector")
+        needs_model = (
+            (not args.skip_ingest) or pool_mode or (args.strategy == "vector")
+        )
         model = (
             instantiate_model(EMBEDDING_MODEL_LOCAL_PATH)
             if needs_model
@@ -126,8 +146,34 @@ def main() -> int:
             print(f"Chunks ingeridos: {total}")
 
         queries = _load_queries(args.queries_file, args.query_id, args.query)
-        outputs_jsonl: list[str] = []
 
+        if pool_mode:
+            assert model is not None
+            summary = generate_retrieval_pool(
+                queries=queries,
+                output_dir=args.export_pool_dir,
+                model=model,
+                top_k=args.top_k,
+                dataset_version=args.dataset_version,
+                run_id=run_id,
+                experiment_id=args.experiment_id,
+                shuffle_seed=args.pool_seed,
+            )
+            print(
+                f"Pool gerado com sucesso: {summary.run_id}\n"
+                f"  Queries: {summary.total_queries} | Top-K por estratégia: {summary.top_k}\n"
+                f"  Pares únicos no pool: {summary.total_pool_pairs} "
+                f"(ambas: {summary.overlap_pairs} [{summary.overlap_rate:.1%}] "
+                f"| só vector: {summary.vector_only_pairs} "
+                f"| só keyword: {summary.keyword_only_pairs})\n"
+                f"  Planilha EV-1 (cega):  {summary.annotation_csv_path}\n"
+                f"  Auditoria AI-2/EV-2:   {summary.audit_csv_path}\n"
+                f"  Vector JSONL (E3.1):   {summary.vector_outputs_path}\n"
+                f"  Keyword JSONL (E3.1):  {summary.keyword_outputs_path}"
+            )
+            return 0
+
+        outputs_jsonl: list[str] = []
         with get_connection() as conn:
             for item in queries:
                 output, chunks = run_retrieval(
