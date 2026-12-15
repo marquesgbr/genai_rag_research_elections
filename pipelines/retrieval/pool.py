@@ -89,14 +89,14 @@ def generate_retrieval_pool(
     own_conn = conn is None
     active_conn = get_connection() if own_conn else conn
 
+    vector_run_id = f"{resolved_run_id}_vector"
+    keyword_run_id = f"{resolved_run_id}_keyword"
+
     try:
         for item in queries:
             qid = item["query_id"]
             qtext = item["query"]
             
-            vector_run_id = f"{resolved_run_id}_vector"
-            keyword_run_id = f"{resolved_run_id}_keyword"
-
             vec_out, vec_chunks = run_retrieval(
                 strategy="vector",
                 query_id=qid,
