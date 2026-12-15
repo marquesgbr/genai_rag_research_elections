@@ -1,222 +1,158 @@
-# GenAI RAG Research Elections
+# GenAI & RAG — Promessa ou Contradição? (LED)
 
-Repositório experimental para comparar dois pipelines aplicados a propostas eleitorais:
+Repositório da frente de **GenAI & RAG** do projeto **Promessa ou Contradição? (LED)**. O pipeline consome chunks no contrato **Silver V1** (DataEng) e produz artefatos estruturados, versionados e rastreáveis prontos para consumo pelo **Evaluation Runner (EV-1 / EV-2)** sem edição manual.
 
-1. um pipeline de extração estruturada, que usa um Large Language Model (LLM) para transformar trechos em registros estruturados e salvar o resultado em Parquet;
-2. um pipeline de retrieval vetorial, que gera embeddings, armazena os vetores em PostgreSQL com pgvector e recupera os trechos semanticamente mais próximos de uma consulta.
+O projeto é operado via linha de comando (CLI) e organizado em três pipelines independentes:
 
-Os dois pipelines partem do mesmo dataset de propostas e produzem saídas que poderão ser comparadas em etapas posteriores de avaliação. Este repositório concentra a preparação dos dados, a execução dos pipelines e os experimentos iniciais; a definição das métricas e a comparação formal dos resultados serão adicionadas posteriormente.
+1. **`pipelines.extraction` (AI-1):** extração estruturada de propostas (`ProposalSchema v0.1`) com validação Pydantic, execução concorrente, `--resume`, logs por run e registro de falhas.
+2. **`pipelines.retrieval` (AI-2):** indexação versionada no PostgreSQL (`pgvector` + `tsvector`), busca `vector` e `keyword` no contrato de E3.1 e geração do pool cego para anotação de `retrieval_gold_v1` (EV-1).
+3. **`pipelines.rag` (AI-2):** primeiro RAG e classificação estruturada de relações entre propostas com evidências obrigatórias (modo `--mode rag` e `--mode no-rag` para E3.2).
 
-O projeto não é uma aplicação web. Os pipelines são executados pela linha de comando e exibem seus resultados no terminal ou gravam arquivos para uso nos experimentos.
+---
 
-## Como o projeto funciona
+## Estrutura do Repositório
 
-O fluxo comum começa com um dataset de chunks textuais em formato Silver. O exemplo incluído está em [data/toydataset.json](data/toydataset.json), e [db_seed.py](db_seed.py) pode recriá-lo.
-
-A partir desse dataset, os pipelines seguem caminhos independentes:
-
-### Pipeline de extração estruturada
-
-O módulo [pipelines/structured_extraction](pipelines/structured_extraction) envia cada chunk ao Gemini por meio do Agno. A resposta é validada com os schemas definidos em [schema.py](schema.py), combinada com os metadados Silver e persistida em um arquivo Parquet.
-
-Saída principal:
-
-- `data/StructuredProposals.parquet`, contendo os metadados originais e campos como `is_proposal`, `theme`, `objective` e `proposed_action`.
-
-### Pipeline de retrieval vetorial
-
-O módulo [pipelines/vector_retrieval](pipelines/vector_retrieval) inicializa a extensão pgvector, cria a tabela `chunks`, gera embeddings com `sentence-transformers`, grava os chunks no PostgreSQL e executa uma consulta por similaridade vetorial.
-
-Saída principal:
-
-- resultados de retrieval exibidos no terminal, com `chunk_id`, score de similaridade, página, seção e texto recuperado.
-
-O mesmo modelo de embeddings deve ser usado na ingestão e na consulta. Os dois pipelines são independentes: executar um não exige executar o outro, embora ambos possam usar o mesmo dataset de entrada.
-
-## Requisitos
-
-- Python 3.10 ou superior;
-- Docker com Docker Compose, para executar o PostgreSQL com pgvector;
-- conexão com a internet na primeira execução, caso o modelo de embeddings ainda não esteja disponível localmente;
-- aproximadamente 480 MB livres se o modelo for salvo em `models/`.
-
-O PostgreSQL não precisa ser instalado diretamente na máquina. O serviço usado pelo projeto é definido em [docker-compose.yml](docker-compose.yml).
-
-## Bibliotecas Python
-
-As dependências estão em [requirements.txt](requirements.txt):
-
-- `psycopg[binary]`: conexão com PostgreSQL, incluindo o backend binário necessário no Windows;
-- `sentence-transformers`: geração de embeddings para o pipeline vetorial;
-- `python-dotenv`: carregamento das variáveis do arquivo `.env`;
-- `agno`: orquestração do agente usado na extração estruturada;
-- `pydantic`: validação dos schemas de entrada e saída;
-- `google-genai`: SDK atual do Gemini, usado pelo adaptador do Agno;
-- `polars`: leitura, transformação e gravação dos arquivos Parquet;
-
-## Configuração do ambiente
-
-Crie e ative um ambiente virtual ou use um já existente:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+```text
+genai_rag_research_elections/
+├── shared/                              # Configurações, validação Silver V1 e utilitários de artefatos
+│   ├── config.py
+│   ├── silver.py
+│   └── artifacts.py
+├── pipelines/
+│   ├── extraction/                      # AI-1: Structured Extraction & Proposal Dataset
+│   ├── retrieval/                       # AI-2: Postgres/pgvector, Vector, Keyword e Pool EV-1
+│   └── rag/                             # AI-2: Primeiro RAG & Classificação de Relações
+├── scripts/                             # Setup local (download do modelo de embedding, mock seed)
+├── tests/                               # Smoke tests e testes de conectividade
+├── data/
+│   ├── mocks/                           # Fixtures leves versionadas (Silver mock e queries mock)
+│   └── outputs/                         # Saídas geradas (ignoradas no Git)
+├── docs/                                # Diagramas de schema e notas locais
+├── docker-compose.yml                   # PostgreSQL 16 + pgvector
+└── requirements.txt
 ```
 
-No Linux ou macOS:
+---
+
+## Pré-requisitos e Setup
+
+* Python 3.10+
+* Docker e Docker Compose
+* Chave de API do Google AI Studio (`GEMINI_API_KEY`) para `extraction` e `rag`
+
+1. **Crie o ambiente virtual e instale as dependências:**
 
 ```bash
 python -m venv .venv
+# Windows (PowerShell)
+.venv\Scripts\Activate.ps1
+# Linux / macOS
 source .venv/bin/activate
+
 pip install -r requirements.txt
 ```
 
-Crie o arquivo local de configuração a partir do exemplo:
+2. **Configure o `.env`:** copie `.env.example` para `.env` e preencha suas credenciais (ex.: `GEMINI_API_KEY` e `GEMINI_MODEL_ID=gemini-3.1-flash-lite`).
 
-```powershell
-Copy-Item .env.example .env
-```
-
-No Linux ou macOS:
+3. **Suba o PostgreSQL com `pgvector`:**
 
 ```bash
-cp .env.example .env
-```
-
-Para o pipeline vetorial, revise as configurações do banco:
-
-```env
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=rag_vector_db
-DB_USER=postgres
-DB_PASSWORD=uma_senha_local
-```
-
-Para o modelo de embeddings, os padrões são:
-
-```env
-EMBEDDING_MODEL_NAME=paraphrase-multilingual-MiniLM-L12-v2
-EMBEDDING_MODEL_LOCAL_PATH=models/multilingual_miniLM_L12_v2
-EMBEDDING_VECTOR_DIM=384
-```
-
-Para o pipeline de extração estruturada, defina também:
-
-```env
-GEMINI_API_KEY=sua_chave_local
-GEMINI_MODEL_ID=gemini-3.8-flash
-```
-
-O `.env` é local e não deve ser versionado.
-
-## Execução
-
-Os comandos abaixo devem ser executados a partir da raiz do repositório.
-
-### Dataset de exemplo
-
-Para recriar o dataset de exemplo:
-
-```powershell
-python db_seed.py
-```
-
-O arquivo será salvo em `data/toydataset.json`.
-
-### Pipeline de extração estruturada
-
-Com `GEMINI_API_KEY` configurada:
-
-```powershell
-python -m pipelines.structured_extraction `
-	--input data/toydataset.json `
-	--output data/StructuredProposals.parquet
-```
-
-Para executar um teste com apenas um chunk:
-
-```powershell
-python -m pipelines.structured_extraction `
-	--input data/toydataset.json `
-	--output data/StructuredProposals.parquet `
-	--limit 1
-```
-
-O pipeline atualiza registros existentes por `chunk_id`, evitando duplicações quando é executado novamente.
-
-### Pipeline de retrieval vetorial
-
-Inicie o PostgreSQL:
-
-```powershell
 docker compose up -d
 ```
 
-Execute o pipeline completo:
+4. **Baixe o modelo de embedding local (uma única vez):**
 
-```powershell
-python -m pipelines.vector_retrieval `
-	--input data/toydataset.json `
-	--query "melhorar o atendimento médico remoto" `
-	--top-k 3
+```bash
+python -m scripts.download_embedding_model
 ```
 
-Esse comando cria a estrutura do banco, gera os embeddings, faz o upsert dos chunks e consulta os resultados mais similares.
+> **Importante:** execute todos os comandos a partir da raiz do repositório usando `python -m ...` para garantir a resolução correta dos imports de `shared/` e `pipelines/`.
 
-Para consultar uma tabela já populada sem repetir a inicialização ou a ingestão:
+---
 
-```powershell
-python -m pipelines.vector_retrieval `
-	--skip-setup `
-	--skip-ingest `
-	--query "serviços médicos digitais" `
-	--top-k 3
+## Como Executar os Pipelines
+
+### 1. Retrieval (Vector, Keyword e Pool EV-1)
+
+```bash
+# Inicializa tabela com índices HNSW + GIN, ingere a Silver e roda Vector Search
+python -m pipelines.retrieval \
+  --reset-db \
+  --input data/mocks/silver_dataset.parquet \
+  --strategy vector \
+  --top-k 5 \
+  --output data/outputs/retrieval/vector_mock.jsonl
+
+# Roda Keyword baseline sobre os mesmos chunks (sem recarregar modelo nem reingerir)
+python -m pipelines.retrieval \
+  --skip-setup \
+  --skip-ingest \
+  --strategy keyword \
+  --top-k 5 \
+  --output data/outputs/retrieval/keyword_mock.jsonl
+
+# Gera o pool deduplicado (planilha cega para EV-1 + JSONLs Vector/Keyword para EV-2)
+python -m pipelines.retrieval \
+  --skip-setup \
+  --skip-ingest \
+  --queries-file data/mocks/queries_mock.jsonl \
+  --top-k 5 \
+  --export-pool-dir data/outputs/retrieval/pool_mock
 ```
 
-O modelo pode ser baixado e salvo localmente antes da execução:
+### 2. Extração Estruturada (AI-1)
 
-```powershell
-python download_model.py
+```bash
+# Smoke test em 1 chunk
+python -m tests.smoke_test_extraction --row 0
+
+# Extração em lote (--max-workers 1 por causa do free tier no provedor da API do LLM)
+python -m pipelines.extraction \
+  --input data/mocks/silver_dataset.parquet \
+  --limit 5 \
+  --max-workers 1
+
+# Retomada incremental (pula chunks já processados para a mesma config)
+python -m pipelines.extraction \
+  --input data/mocks/silver_dataset.parquet \
+  --limit 15 \
+  --max-workers 1 \
+  --resume
 ```
 
-Como alternativa, `EMBEDDING_MODEL_LOCAL_PATH` pode apontar diretamente para um identificador disponível no Hugging Face. O modelo usado na ingestão precisa ser o mesmo usado nas consultas.
+### 3. Primeiro RAG e Classificação de Relações (AI-2)
 
-## Verificações manuais
+```bash
+# Baseline sem RAG (E3.2) para um par específico
+python -m pipelines.rag \
+  --mode no-rag \
+  --chunk-a PRES_001_p10_c004 \
+  --chunk-b PRES_001_p10_c005
 
-Para validar a extração de um único chunk usando a API do Gemini:
+# Com RAG (mesmo par + Top-K contexto recuperado)
+python -m pipelines.rag \
+  --mode rag \
+  --strategy vector \
+  --top-k 2 \
+  --chunk-a PRES_001_p10_c004 \
+  --chunk-b PRES_001_p10_c005
 
-```powershell
-python tests/smoke_test_structured_extraction.py --input data/toydataset.json --row 0
+# Fluxo ponta a ponta (chunk âncora -> Top-K -> classificação com evidências)
+python -m pipelines.rag \
+  --mode rag \
+  --strategy vector \
+  --top-k 2 \
+  --anchor-chunk PRES_001_p10_c004 \
+  --request-delay 4
 ```
 
-Para verificar uma chamada simples ao Gemini por meio do Agno:
+---
 
-```powershell
-python tests/test_api.py
-```
+## Contratos de Entrada e Saída
 
-O pipeline vetorial pode ser verificado de ponta a ponta com o comando descrito na seção anterior, desde que o PostgreSQL esteja em execução e o modelo de embeddings esteja disponível.
-
-## Estrutura principal
-
-| Caminho | Responsabilidade |
-| --- | --- |
-| `pipelines/structured_extraction/` | Entry point do pipeline LLM que gera o Parquet estruturado |
-| `pipelines/vector_retrieval/` | Entry point do pipeline de embeddings e retrieval pgvector |
-| `agent_structured_extraction.py` | Lógica de extração e upsert do Parquet |
-| `schema.py` | Schemas Pydantic e transformação do dataset Silver |
-| `config_env.py` | Configuração carregada do `.env` |
-| `db_setup.py` | Criação da extensão e da tabela pgvector |
-| `ingest.py` | Geração e persistência dos embeddings |
-| `vec_search.py` | Consulta por similaridade vetorial |
-| `data/` | Dataset de exemplo e saídas Parquet |
-| `schemas/` | Imagens e materiais de referência dos schemas |
-
-## Limites atuais
-
-- os pipelines ainda são executados separadamente pela linha de comando;
-- a comparação formal entre as saídas será implementada em uma etapa posterior;
-- o banco local não possui volume persistente configurado no Docker Compose;
-- `models/`, `.env` e os Parquets gerados pelos pipelines não devem ser commitados; os arquivos de exemplo já versionados em `data/` são a exceção.
+* **Entrada (Silver V1):** `.parquet` ou `.json` contendo `chunk_id`, `document_id`, `page` ($\ge 1$), `section` (anulável), `chunk_index`, `text`, `n_chars` e `dataset_version`. Para migrar do mock para a Silver real, basta apontar `--input` para o novo arquivo.
+* **Provenance:** `chunk_id`, `document_id`, `page` e `dataset_version` nunca são gerados pelo LLM; são copiados diretamente da Silver ou do PostgreSQL.
+* **Saídas (`data/outputs/`):**
+  * `extraction/`: `predictions.jsonl` (contrato EV-2), `proposals.parquet` (Proposal Dataset), `failures.jsonl` e `logs/<run_id>.json`.
+  * `retrieval/`: `vector_outputs.jsonl`, `keyword_outputs.jsonl`, `retrieval_pool_for_annotation.csv` (EV-1), `retrieval_pool_audit.csv` e `pool_summary.json`.
+  * `rag/`: `predictions.jsonl` (com `label`, `rationale`, `context_chunk_ids` e `evidence` validada), `failures.jsonl` e `logs/<run_id>.json`.
