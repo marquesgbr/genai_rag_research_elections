@@ -1,0 +1,15 @@
+python -m pipelines.rag --mode rag --strategy vector --top-k 2 --anchor-chunk PRES_001_p10_c004 --request-delay 4
+Loading weights: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 199/199 [00:00<00:00, 338.44it/s]
+Direct use of automatic function calling (AFC) in Models.generate_content is not recommended. Instead, we recommend to use AFC in Chat.send_message. Similarly, direct use of AFC in Models.generate_content_stream is not recommended. Instead, we recommend to use AFC in Chat.send_message_stream.
+Run concluída: rag_20261215T184802Z_546458 (37.197s) | mode=rag
+  Pares processados: 2 (pulados via --resume: 0)
+  Válidos: 2 | Inválidos: 0 | Erros API: 0 | Valid Output Rate: 100.00%
+  Predictions: data\outputs\rag\predictions.jsonl
+
+- [PRES_001_p10_c004 <-> PRES_001_p10_c005] => contraditória
+  Evidências: PRES_001_p10_c004, PRES_001_p10_c005
+  Justificativa: A Proposta A defende a redução da carga tributária para pequenas empresas, enquanto a Proposta B propõe a manutenção da carga tributária atual, representando direções incompatíveis sobre a mesma política fiscal.
+
+- [PRES_001_p10_c004 <-> PRES_001_p10_c011] => não relacionada
+  Evidências: PRES_001_p10_c004, PRES_001_p10_c011
+  Justificativa: A Proposta A trata de políticas tributárias voltadas para pequenas empresas, enquanto a Proposta B aborda a gestão e privatização da infraestrutura rodoviária. Os temas possuem focos de atuação distintos e não apresentam relação direta.
