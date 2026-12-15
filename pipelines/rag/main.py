@@ -99,7 +99,7 @@ def parse_args() -> argparse.Namespace:
         "--request-delay",
         type=float,
         default=0.0,
-        help="Atraso em segundos antes de cada chamada ao LLM (útil em APIs gratuitas).",
+        help="Atraso em segundos antes de cada chamada ao LLM",
     )
     parser.add_argument("--resume", action="store_true")
     return parser.parse_args()
