@@ -93,12 +93,15 @@ def generate_retrieval_pool(
         for item in queries:
             qid = item["query_id"]
             qtext = item["query"]
+            
+            vector_run_id = f"{resolved_run_id}_vector"
+            keyword_run_id = f"{resolved_run_id}_keyword"
 
             vec_out, vec_chunks = run_retrieval(
                 strategy="vector",
                 query_id=qid,
                 query_text=qtext,
-                run_id=resolved_run_id,
+                run_id=vector_run_id,
                 experiment_id=experiment_id,
                 top_k=top_k,
                 model=model,
@@ -110,7 +113,7 @@ def generate_retrieval_pool(
                 strategy="keyword",
                 query_id=qid,
                 query_text=qtext,
-                run_id=resolved_run_id,
+                run_id=keyword_run_id,
                 experiment_id=experiment_id,
                 top_k=top_k,
                 model=None,
@@ -262,10 +265,10 @@ def generate_retrieval_pool(
         keyword_only_pairs=keyword_only,
         overlap_pairs=overlap_pairs,
         overlap_rate=overlap_rate,
-        annotation_csv_path=str(annotation_csv_path),
-        audit_csv_path=str(audit_csv_path),
-        vector_outputs_path=str(vector_outputs_path),
-        keyword_outputs_path=str(keyword_outputs_path),
+        annotation_csv_path=annotation_csv_path.as_posix(),
+        audit_csv_path=audit_csv_path.as_posix(),
+        vector_outputs_path=vector_outputs_path.as_posix(),
+        keyword_outputs_path=keyword_outputs_path.as_posix(),
     )
     write_json(summary_path, summary)
     return summary
